@@ -1,0 +1,14 @@
+{
+  "name": "webhook-auth-patterns",
+  "version": "1.0.0",
+  "description": "Reference and runnable examples for authenticating inbound webhooks: shared-secret, HMAC-SHA256, and Ed25519.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node examples/shared-secret.js && node examples/hmac-verify.js && node examples/ed25519-verify.js"
+  }
+}
