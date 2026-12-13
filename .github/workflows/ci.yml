@@ -14,6 +14,8 @@ jobs:
           node-version: "20"
       - name: Run the JavaScript examples
         run: npm test
+      - name: Test JavaScript signature verification
+        run: node --test tests/*.test.js
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -21,3 +23,5 @@ jobs:
         run: |
           python examples/shared_secret.py
           python examples/hmac_verify.py
+      - name: Test Python signature verification
+        run: python -m unittest discover -s tests

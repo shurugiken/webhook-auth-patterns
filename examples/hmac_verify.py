@@ -14,6 +14,7 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import time
 
 
@@ -47,6 +48,8 @@ def verify_hmac_webhook(
     Returns:
         (ok: bool, reason: str | None)
     """
+    if not isinstance(signature_hex, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", signature_hex):
+        return False, "malformed signature"
     if now_sec is None:
         now_sec = int(time.time())
 
@@ -66,7 +69,7 @@ def verify_hmac_webhook(
 
     # 3) Constant-time compare. compare_digest does NOT early-exit on the first
     #    differing byte, so it does not leak the secret via timing.
-    if not hmac.compare_digest(expected, signature_hex):
+    if not hmac.compare_digest(expected, signature_hex.lower()):
         return False, "signature mismatch"
 
     # 4) Idempotency hook (application-specific): record the event id / signature

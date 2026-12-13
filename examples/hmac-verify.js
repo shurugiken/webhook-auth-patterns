@@ -26,8 +26,9 @@ async function importHmacKey(secret) {
 
 /** Convert a hex string (the signature header) to a Uint8Array. */
 function hexToBytes(hex) {
+  if (typeof hex !== 'string') throw new Error('invalid hex signature');
   const clean = hex.startsWith('0x') ? hex.slice(2) : hex;
-  if (clean.length % 2 !== 0) throw new Error('invalid hex signature');
+  if (clean.length !== 64 || /[^0-9a-f]/i.test(clean)) throw new Error('invalid hex signature');
   const out = new Uint8Array(clean.length / 2);
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(clean.substr(i * 2, 2), 16);
@@ -55,6 +56,13 @@ async function verifyHmacWebhook({
   toleranceSec = 300,
   nowSec = Math.floor(Date.now() / 1000),
 }) {
+  let signatureBytes;
+  try {
+    signatureBytes = hexToBytes(signatureHex);
+  } catch {
+    return { ok: false, reason: 'malformed signature' };
+  }
+
   // 1) Replay window: reject stale or future-dated requests. The timestamp is
   //    part of the signed material below, so an attacker cannot rewrite it
   //    without invalidating the signature.
@@ -67,13 +75,6 @@ async function verifyHmacWebhook({
   // 2) Recompute the MAC over the SIGNED payload: `${timestamp}.${rawBody}`.
   //    Hash the raw bytes — never a re-serialized JSON object.
   const signedPayload = `${ts}.${rawBody}`;
-  let signatureBytes;
-  try {
-    signatureBytes = hexToBytes(signatureHex);
-  } catch {
-    return { ok: false, reason: 'malformed signature' };
-  }
-
   const key = await importHmacKey(secret);
   const ok = await crypto.subtle.verify(   // constant-time internally
     'HMAC',
@@ -93,7 +94,8 @@ async function verifyHmacWebhook({
 }
 
 // --- Tiny usage demo -------------------------------------------------------
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url.startsWith('file:') && typeof process !== 'undefined' && process.argv?.[1] &&
+    import.meta.url === (await import('node:url')).pathToFileURL(process.argv[1]).href) {
   const SECRET = process.env.WEBHOOK_SECRET || 'demo-hmac-secret';
 
   // Simulate the SENDER signing an event (your real sender does this).

@@ -6,7 +6,7 @@
 // it must be constant-time so an attacker cannot recover the secret by timing
 // how long a rejection takes.
 //
-// Works in plain Node.js and Worker-style runtimes (no imports required).
+// Works in plain Node.js and Worker-style runtimes. The demo uses Node.js.
 // For Node specifically, prefer crypto.timingSafeEqual (see note below); this
 // hand-rolled version is shown so the mechanism is explicit and portable.
 
@@ -53,7 +53,7 @@ function verifySharedSecret(presentedToken, expectedSecret) {
 // --- Tiny usage demo -------------------------------------------------------
 // Pretend this is a webhook handler. The secret comes from the environment
 // (never hard-code it); we fall back to a placeholder so the demo runs.
-if (import.meta.url === `file://${process.argv[1]}`) {
+function runDemo() {
   const SECRET = process.env.WEBHOOK_SECRET || 'demo-shared-secret-value';
 
   // Simulate an incoming request header (e.g. "X-Webhook-Token").
@@ -67,6 +67,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
   const forged = verifySharedSecret('not-the-secret', SECRET);
   console.log('forged token  ->', forged); // false
+}
+
+if (import.meta.url.startsWith('file:') && typeof process !== 'undefined' && process.argv?.[1]) {
+  import('node:url').then(({ pathToFileURL }) => {
+    if (import.meta.url === pathToFileURL(process.argv[1]).href) runDemo();
+  });
 }
 
 export { timingSafeEqual, verifySharedSecret };

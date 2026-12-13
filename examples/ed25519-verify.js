@@ -13,9 +13,10 @@
 const encoder = new TextEncoder();
 
 /** Convert a hex string to a Uint8Array. */
-function hexToBytes(hex) {
+function hexToBytes(hex, length) {
+  if (typeof hex !== 'string') throw new Error('invalid hex');
   const clean = hex.startsWith('0x') ? hex.slice(2) : hex;
-  if (clean.length % 2 !== 0) throw new Error('invalid hex');
+  if (clean.length !== length || /[^0-9a-f]/i.test(clean)) throw new Error('invalid hex');
   const out = new Uint8Array(clean.length / 2);
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(clean.substr(i * 2, 2), 16);
@@ -32,7 +33,7 @@ function hexToBytes(hex) {
 async function importEd25519PublicKey(publicKeyHex) {
   return crypto.subtle.importKey(
     'raw',
-    hexToBytes(publicKeyHex),
+    hexToBytes(publicKeyHex, 64),
     { name: 'Ed25519' },
     false,        // not extractable
     ['verify']
@@ -59,6 +60,14 @@ async function verifyEd25519Webhook({
   toleranceSec = 300,
   nowSec = Math.floor(Date.now() / 1000),
 }) {
+  let signatureBytes, key;
+  try {
+    signatureBytes = hexToBytes(signatureHex, 128);
+    key = await importEd25519PublicKey(publicKeyHex);
+  } catch {
+    return { ok: false, reason: 'malformed signature or key' };
+  }
+
   // 1) Replay window. The timestamp is part of the signed bytes below, so it
   //    cannot be altered without breaking the signature.
   const ts = Number(timestamp);
@@ -68,14 +77,6 @@ async function verifyEd25519Webhook({
   }
 
   // 2) Verify the signature over `${timestamp}${rawBody}` (raw bytes).
-  let signatureBytes, key;
-  try {
-    signatureBytes = hexToBytes(signatureHex);
-    key = await importEd25519PublicKey(publicKeyHex);
-  } catch {
-    return { ok: false, reason: 'malformed signature or key' };
-  }
-
   const ok = await crypto.subtle.verify(
     { name: 'Ed25519' },
     key,
@@ -87,7 +88,8 @@ async function verifyEd25519Webhook({
 }
 
 // --- Tiny usage demo -------------------------------------------------------
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (import.meta.url.startsWith('file:') && typeof process !== 'undefined' && process.argv?.[1] &&
+    import.meta.url === (await import('node:url')).pathToFileURL(process.argv[1]).href) {
   // Generate a throwaway keypair so the demo is self-contained. In production
   // you hold ONLY the public key; the sender keeps the private key.
   const pair = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
